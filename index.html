@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Student Management System</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+    body { font-family: 'Inter', sans-serif; }
+  </style>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col justify-between">
+
+  <!-- Header -->
+  <header class="bg-slate-800 border-b border-slate-700 p-4 shadow-lg">
+    <div class="max-w-6xl mx-auto flex justify-between items-center">
+      <h1 class="text-2xl font-bold text-indigo-400 flex items-center gap-2">
+        <i class="fa-solid fa-graduation-cap"></i> XYZ COLLAGE
+      </h1>
+      <span class="text-sm text-slate-400">Portal </span>                       <!-- interface -->
+    </div>
+  </header>
+
+  <!-- Main Container -->
+  <main class="max-w-5xl mx-auto w-full p-4 md:p-6 flex-grow">
+
+    <!-- Tab 1: Role Selection -->
+    <div id="roleSelection" class="bg-slate-800 p-8 rounded-xl shadow-xl border border-slate-700 max-w-lg mx-auto text-center mt-10">
+      <h2 class="text-2xl font-semibold mb-2">Hello Users...</h2>
+      <p class="text-slate-400 mb-6">Select your portal to continue</p>
+
+      <div class="grid grid-cols-2 gap-4">
+        <button onclick="selectRole('Teacher')" class="p-6 bg-indigo-600 hover:bg-indigo-500 rounded-lg transition flex flex-col items-center gap-3 font-semibold shadow-md">
+          <i class="fa-solid fa-chalkboard-user text-3xl"></i>
+          Teacher Portal
+        </button>
+        <button onclick="selectRole('Student')" class="p-6 bg-teal-600 hover:bg-teal-500 rounded-lg transition flex flex-col items-center gap-3 font-semibold shadow-md">
+          <i class="fa-solid fa-user-graduate text-3xl"></i>
+          Student Portal
+        </button>
+      </div>
+    </div>
+
+    <!-- Login Screen (Hidden by default) -->
+    <div id="loginScreen" class="hidden bg-slate-800 p-8 rounded-xl shadow-xl border border-slate-700 max-w-md mx-auto mt-10">
+      <button onclick="goBackToRole()" class="text-sm text-slate-400 hover:text-indigo-400 mb-4 flex items-center gap-1">
+        <i class="fa-solid fa-arrow-left"></i> Back
+      </button>
+      <h2 id="loginTitle" class="text-2xl font-bold mb-4">Login</h2>
+      <form id="loginForm" onsubmit="handleLogin(event)" class="space-y-4">
+        <div>
+          <label id="userLabel" class="block text-sm text-slate-300 mb-1">Username</label>
+          <input type="text" id="loginUser" required class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white focus:outline-none focus:border-indigo-500">
+        </div>
+        <div>
+          <label class="block text-sm text-slate-300 mb-1">Password</label>
+          <input type="password" id="loginPass" required class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white focus:outline-none focus:border-indigo-500">
+        </div>
+        <p id="loginError" class="hidden text-sm text-red-400"></p>
+        <button type="submit" class="w-full bg-indigo-600 hover:bg-indigo-500 py-2 rounded font-semibold transition">
+          Login
+        </button>
+      </form>
+    </div>
+
+    <!-- Tab 2: Dashboard (Hidden by default) -->
+    <div id="dashboard" class="hidden space-y-6">
+
+      <!-- Top Bar -->
+      <div class="flex justify-between items-center bg-slate-800 p-4 rounded-lg border border-slate-700">
+        <div>
+          <span class="text-xs text-slate-400 uppercase tracking-wider block">Role</span>
+          <span id="activeRole" class="text-lg font-bold text-indigo-400">Teacher</span>
+        </div>
+        <button onclick="logout()" class="px-4 py-2 bg-red-600 hover:bg-red-500 rounded text-sm font-semibold transition">
+          <i class="fa-solid fa-sign-out-alt mr-1"></i> Logout
+        </button>
+      </div>
+
+      <!-- Main Portal Content -->
+      <div class="grid md:grid-cols-4 gap-6">
+
+        <!-- Sidebar Navigation -->
+        <div id="optionsSidebar" class="bg-slate-800 p-4 rounded-lg border border-slate-700 space-y-2">
+          <!-- Dynamic Buttons injected via JS -->
+        </div>
+
+        <!-- Action Workspace -->
+        <div class="md:col-span-3 bg-slate-800 p-6 rounded-lg border border-slate-700">
+          <h3 id="actionTitle" class="text-xl font-bold mb-4 border-b border-slate-700 pb-2">Select an option</h3>
+          <div id="actionForm" class="space-y-4">
+            <p class="text-slate-400">Please choose an action from the menu to proceed.</p>
+          </div>
+          <div id="actionResult" class="mt-4 text-sm"></div>
+        </div>
+
+      </div>
+
+    </div>
+
+  </main>
+
+  <footer class="text-center text-slate-500 text-sm py-4 border-t border-slate-800">
+    Student Management System Dashboard &copy; 2026
+  </footer>
+
+  <script>
+    let currentRole = '';
+
+    // Backend Options Definitions
+    const teacherOptions = [
+      "Add Student", "Search Student", "Update Student",
+      "Delete Student", "Update Marks", "Present Notice", "Add Timetable", "Scan Attendance QR"
+    ];
+
+    const studentOptions = [
+      "View personal details", "View Marks", "View Notice",
+      "Change Password", "View Timetable", "Generate Attendance QR"
+    ];
+
+    // ---- small fetch helper: talks to the Flask API, shares cookies for session ----
+    async function api(path, options = {}) {
+      const res = await fetch(path, {
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        ...options,
+      });
+      return res.json();
+    }
+
+    function showResult(message, isError = false) {
+      const el = document.getElementById('actionResult');
+      el.textContent = message;
+      el.className = 'mt-4 text-sm ' + (isError ? 'text-red-400' : 'text-emerald-400');
+    }
+
+    function selectRole(role) {
+      currentRole = role;
+      document.getElementById('roleSelection').classList.add('hidden');
+      document.getElementById('loginScreen').classList.remove('hidden');
+      document.getElementById('loginTitle').innerText = `${role} Login`;
+      document.getElementById('userLabel').innerText = role === 'Teacher' ? 'Username' : 'Student ID';
+      document.getElementById('loginError').classList.add('hidden');
+    }
+
+    function goBackToRole() {
+      document.getElementById('loginScreen').classList.add('hidden');
+      document.getElementById('roleSelection').classList.remove('hidden');
+    }
+
+    async function handleLogin(e) {
+      e.preventDefault();
+      const username = document.getElementById('loginUser').value;
+      const password = document.getElementById('loginPass').value;
+      const errorEl = document.getElementById('loginError');
+
+      const data = await api('/api/login', {
+        method: 'POST',
+        body: JSON.stringify({ role: currentRole, username, password }),
+      });
+
+      if (!data.success) {
+        errorEl.textContent = data.message || 'Login failed';
+        errorEl.classList.remove('hidden');
+        return;
+      }
+
+      errorEl.classList.add('hidden');
+      document.getElementById('loginScreen').classList.add('hidden');
+      document.getElementById('dashboard').classList.remove('hidden');
+      document.getElementById('activeRole').innerText = currentRole;
+
+      renderSidebarOptions();
+    }
+
+    async function logout() {
+      await api('/api/logout', { method: 'POST' });
+      document.getElementById('dashboard').classList.add('hidden');
+      document.getElementById('roleSelection').classList.remove('hidden');
+      document.getElementById('loginForm').reset();
+    }
+
+    function renderSidebarOptions() {
+      const sidebar = document.getElementById('optionsSidebar');
+      sidebar.innerHTML = '';
+
+      const options = currentRole === 'Teacher' ? teacherOptions : studentOptions;
+
+      options.forEach((opt) => {
+        const btn = document.createElement('button');
+        btn.className = "w-full text-left px-4 py-3 rounded-md transition text-sm font-medium hover:bg-slate-700 bg-slate-900/50 mb-1 flex justify-between items-center";
+        btn.innerHTML = `<span>${opt}</span> <i class="fa-solid fa-chevron-right text-xs text-slate-500"></i>`;
+        btn.onclick = () => loadActionView(opt);
+        sidebar.appendChild(btn);
+      });
+
+      // Default View
+      loadActionView(options[0]);
+    }
+
+    // Dynamic Form Generation - now wired to real API calls
+    function loadActionView(option) {
+      const title = document.getElementById('actionTitle');
+      const container = document.getElementById('actionForm');
+      title.innerText = option;
+      container.innerHTML = '';
+      document.getElementById('actionResult').textContent = '';
+
+      switch (option) {
+        // ---------------- Teacher Actions ----------------
+        case "Add Student":
+          container.innerHTML = `
+            <div class="grid grid-cols-2 gap-4">
+              <input class="input-style" id="as_Name" placeholder="Name">
+              <input class="input-style" id="as_Age" placeholder="Age" type="number">
+              <input class="input-style" id="as_Gender" placeholder="Gender">
+              <input class="input-style" id="as_Email" placeholder="Email" type="email">
+              <input class="input-style" id="as_Phone" placeholder="Phone">
+              <input class="input-style" id="as_Department" placeholder="Department">
+              <input class="input-style" id="as_Semester" placeholder="Semester">
+              <input class="input-style col-span-2" id="as_Address" placeholder="Address">
+            </div>
+            <button onclick="submitAddStudent()" class="btn-submit">Submit</button>
+          `;
+          break;
+
+        case "Search Student":
+          container.innerHTML = `
+            <div class="space-y-4">
+              <input class="input-style" id="ss_id" placeholder="Enter Student ID">
+              <button onclick="submitSearchStudent()" class="btn-submit">Search</button>
+            </div>
+          `;
+          break;
+
+        case "Update Student":
+          container.innerHTML = `
+            <div class="space-y-4">
+              <input class="input-style" id="us_id" placeholder="Enter Student ID">
+              <select class="input-style" id="us_field">
+                <option value="">Select Field to Update</option>
+                <option>Name</option><option>Age</option><option>Gender</option>
+                <option>Email</option><option>Phone</option><option>Department</option>
+                <option>Semester</option><option>Address</option>
+              </select>
+              <input class="input-style" id="us_value" placeholder="Enter New Value">
+              <button onclick="submitUpdateStudent()" class="btn-submit">Update</button>
+            </div>
+          `;
+          break;
+
+        case "Delete Student":
+          container.innerHTML = `
+            <div class="space-y-4">
+              <input class="input-style" id="ds_id" placeholder="Enter Student ID to Delete">
+              <button onclick="submitDeleteStudent()" class="btn-submit bg-red-600 hover:bg-red-500">Delete</button>
+            </div>
+          `;
+          break;
+
+        case "Update Marks":
+          container.innerHTML = `
+            <div class="space-y-4">
+              <input class="input-style" id="um_id" placeholder="Enter Student ID">
+              <select class="input-style" id="um_subject">
+                <option value="">Select Subject</option>
+                <option>Physics</option><option>Chemistry</option><option>Math</option>
+                <option>Python</option><option value="General_Knowledge">General Knowledge</option>
+              </select>
+              <input class="input-style" id="um_marks" type="number" placeholder="Enter New Marks">
+              <button onclick="submitUpdateMarks()" class="btn-submit">Update Marks</button>
+            </div>
+          `;
+          break;
+
+        case "Present Notice":
+          container.innerHTML = `
+            <div class="space-y-4">
+              <textarea class="input-style h-32" id="pn_text" placeholder="Write notice here..."></textarea>
+              <button onclick="submitNotice()" class="btn-submit">Publish Notice</button>
+            </div>
+          `;
+          break;
+
+        case "Add Timetable":
+          container.innerHTML = `
+            <div class="space-y-4">
+              <input class="input-style" id="tt_date" type="date">
+              <input class="input-style" id="tt_periods" type="number" min="1" placeholder="How Many Periods">
+              <button onclick="generateTimetableFields()" class="btn-submit">Next</button>
+              <div id="tt_fields" class="space-y-3"></div>
+            </div>
+          `;
+          break;
+
+        case "Scan Attendance QR":
+          container.innerHTML = `
+            <div class="space-y-4 text-center p-4">
+              <p class="text-slate-300">Click below to launch the QR scanner camera to record student attendance.</p>
+              <button onclick="submitScanAttendance()" class="btn-submit bg-emerald-600 hover:bg-emerald-500">
+                <i class="fa-solid fa-qrcode mr-2"></i> Launch Scanner & Record Attendance
+              </button>
+            </div>
+          `;
+          break;
+
+        // ---------------- Student Actions ----------------
+        case "View personal details":
+          container.innerHTML = `<p class="text-slate-400">Loading...</p>`;
+          loadPersonalDetails();
+          break;
+
+        case "View Marks":
+          container.innerHTML = `<p class="text-slate-400">Loading...</p>`;
+          loadMarks();
+          break;
+
+        case "View Notice":
+          container.innerHTML = `<p class="text-slate-400">Loading...</p>`;
+          loadNotice();
+          break;
+
+        case "Change Password":
+          container.innerHTML = `
+            <div class="space-y-4 max-w-sm">
+              <input class="input-style" id="cp_old" type="password" placeholder="Enter Old Password">
+              <input class="input-style" id="cp_new" type="password" placeholder="Enter New Password">
+              <button onclick="submitChangePassword()" class="btn-submit">Change Password</button>
+            </div>
+          `;
+          break;
+
+        case "View Timetable":
+          container.innerHTML = `<p class="text-slate-400">Loading...</p>`;
+          loadTimetable();
+          break;
+
+        case "Generate Attendance QR":
+          container.innerHTML = `<p class="text-slate-400">Generating QR Code...</p>`;
+          loadStudentQR();
+          break;
+
+        default:
+          container.innerText = "Select an option.";
+      }
+    }
+
+    // ---------------- Teacher API calls ----------------
+    async function submitAddStudent() {
+      const fields = ["Name", "Age", "Gender", "Email", "Phone", "Department", "Semester", "Address"];
+      const payload = {};
+      fields.forEach(f => payload[f] = document.getElementById('as_' + f).value);
+
+      const data = await api('/api/add_student', { method: 'POST', body: JSON.stringify(payload) });
+      showResult(data.message, !data.success);
+    }
+
+    async function submitSearchStudent() {
+      const id = document.getElementById('ss_id').value;
+      const data = await api('/api/search_student?student_id=' + encodeURIComponent(id));
+      if (data.success) {
+        const s = data.student;
+        showResult(
+          `Name: ${s.Name} | Age: ${s.Age} | Gender: ${s.Gender} | Email: ${s.Email} | ` +
+          `Phone: ${s.Phone} | Department: ${s.Department} | Semester: ${s.Semester} | Address: ${s.Address}`
+        );
+      } else {
+        showResult(data.message, true);
+      }
+    }
+
+    async function submitUpdateStudent() {
+      const payload = {
+        student_id: document.getElementById('us_id').value,
+        field: document.getElementById('us_field').value,
+        value: document.getElementById('us_value').value,
+      };
+      const data = await api('/api/update_student', { method: 'POST', body: JSON.stringify(payload) });
+      showResult(data.message, !data.success);
+    }
+
+    async function submitDeleteStudent() {
+      const payload = { student_id: document.getElementById('ds_id').value };
+      const data = await api('/api/delete_student', { method: 'POST', body: JSON.stringify(payload) });
+      showResult(data.message, !data.success);
+    }
+
+    async function submitUpdateMarks() {
+      const payload = {
+        student_id: document.getElementById('um_id').value,
+        subject: document.getElementById('um_subject').value,
+        marks: document.getElementById('um_marks').value,
+      };
+      const data = await api('/api/update_marks', { method: 'POST', body: JSON.stringify(payload) });
+      showResult(data.message, !data.success);
+    }
+
+    async function submitNotice() {
+      const payload = { notice: document.getElementById('pn_text').value };
+      const data = await api('/api/notice', { method: 'POST', body: JSON.stringify(payload) });
+      showResult(data.message, !data.success);
+    }
+
+    function generateTimetableFields() {
+      const count = parseInt(document.getElementById('tt_periods').value || '0', 10);
+      const container = document.getElementById('tt_fields');
+      container.innerHTML = '';
+      if (!count || count < 1) return;
+
+      for (let i = 1; i <= count; i++) {
+        container.innerHTML += `
+          <div class="grid grid-cols-2 gap-2">
+            <input class="input-style" id="tt_subject_${i}" placeholder="Period ${i} Subject">
+            <input class="input-style" id="tt_time_${i}" placeholder="Time (e.g. 09:00 AM)">
+          </div>
+        `;
+      }
+      container.innerHTML += `<button onclick="submitTimetable(${count})" class="btn-submit">Save Timetable</button>`;
+    }
+
+    async function submitTimetable(count) {
+      const periods = [];
+      for (let i = 1; i <= count; i++) {
+        periods.push({
+          subject: document.getElementById('tt_subject_' + i).value,
+          time: document.getElementById('tt_time_' + i).value,
+        });
+      }
+      const payload = { date: document.getElementById('tt_date').value, periods };
+      const data = await api('/api/timetable', { method: 'POST', body: JSON.stringify(payload) });
+      showResult(data.message, !data.success);
+    }
+
+    async function submitScanAttendance() {
+      showResult("Scanning QR code via camera...", false);
+      const data = await api('/api/attendance', { method: 'POST' });
+      showResult(data.message, !data.success);
+    }
+
+    // ---------------- Student API calls ----------------
+    async function loadPersonalDetails() {
+      const data = await api('/api/personal_details');
+      const container = document.getElementById('actionForm');
+      if (!data.success) {
+        container.innerHTML = `<p class="text-red-400">${data.message}</p>`;
+        return;
+      }
+      const s = data.student;
+      container.innerHTML = `
+        <div class="bg-slate-900 p-4 rounded-lg border border-slate-700 space-y-2">
+          <p><span class="font-bold text-indigo-400">Name:</span> ${s.Name || ''}</p>
+          <p><span class="font-bold text-indigo-400">Student ID:</span> ${s.Student_ID || ''}</p>
+          <p><span class="font-bold text-indigo-400">Department:</span> ${s.Department || ''}</p>
+          <p><span class="font-bold text-indigo-400">Semester:</span> ${s.Semester || ''}</p>
+          <p><span class="font-bold text-indigo-400">Age:</span> ${s.Age || ''}</p>
+          <p><span class="font-bold text-indigo-400">Gender:</span> ${s.Gender || ''}</p>
+          <p><span class="font-bold text-indigo-400">Email:</span> ${s.Email || ''}</p>
+          <p><span class="font-bold text-indigo-400">Phone:</span> ${s.Phone || ''}</p>
+          <p><span class="font-bold text-indigo-400">Address:</span> ${s.Address || ''}</p>
+        </div>
+      `;
+    }
+
+    async function loadMarks() {
+      const data = await api('/api/marks');
+      const container = document.getElementById('actionForm');
+      if (!data.success) {
+        container.innerHTML = `<p class="text-red-400">${data.message}</p>`;
+        return;
+      }
+      const m = data.marks;
+      container.innerHTML = `
+        <div class="bg-slate-900 p-4 rounded-lg border border-slate-700 space-y-2">
+          <div class="flex justify-between border-b border-slate-800 py-1"><span>Physics</span><span>${m.Physics}</span></div>
+          <div class="flex justify-between border-b border-slate-800 py-1"><span>Chemistry</span><span>${m.Chemistry}</span></div>
+          <div class="flex justify-between border-b border-slate-800 py-1"><span>Math</span><span>${m.Math}</span></div>
+          <div class="flex justify-between border-b border-slate-800 py-1"><span>Python</span><span>${m.Python}</span></div>
+          <div class="flex justify-between border-b border-slate-800 py-1"><span>General Knowledge</span><span>${m['General Knowledge']}</span></div>
+          <div class="flex justify-between font-bold text-indigo-400 pt-2"><span>Total / Percentage</span><span>${m.Total} (${m.Percentage}%)</span></div>
+        </div>
+      `;
+    }
+
+    async function loadNotice() {
+      const data = await api('/api/notice');
+      const container = document.getElementById('actionForm');
+      container.innerHTML = `
+        <div class="bg-slate-900 p-4 rounded-lg border border-slate-700">
+          <p class="text-slate-300 whitespace-pre-wrap">${data.success ? data.notice : data.message}</p>
+        </div>
+      `;
+    }
+
+    async function loadTimetable() {
+      const data = await api('/api/timetable');
+      const container = document.getElementById('actionForm');
+      container.innerHTML = `
+        <div class="bg-slate-900 p-4 rounded-lg border border-slate-700">
+          <p class="text-slate-300 whitespace-pre-wrap">${data.success ? data.timetable : data.message}</p>
+        </div>
+      `;
+    }
+
+    async function loadStudentQR() {
+      const data = await api('/api/proxy');
+      const container = document.getElementById('actionForm');
+      if (!data.success) {
+        container.innerHTML = `<p class="text-red-400">${data.message}</p>`;
+        return;
+      }
+      container.innerHTML = `
+        <div class="bg-slate-900 p-6 rounded-lg border border-slate-700 text-center space-y-4 flex flex-col items-center">
+          <h4 class="font-bold text-lg text-emerald-400">Attendance QR Code</h4>
+          <p class="text-xs text-slate-400">Student ID: <span class="text-slate-200 font-mono">${data.student_id}</span> | Date: <span class="text-slate-200 font-mono">${data.date}</span></p>
+          <div class="bg-white p-4 rounded-xl shadow-lg inline-block my-2">
+            <img src="${data.qr_code}" alt="Student Attendance QR" class="w-48 h-48 object-contain">
+          </div>
+          <p class="text-xs text-slate-400">Show this QR code to your teacher to record your attendance.</p>
+        </div>
+      `;
+    }
+
+    async function submitChangePassword() {
+      const payload = {
+        old_password: document.getElementById('cp_old').value,
+        new_password: document.getElementById('cp_new').value,
+      };
+      const data = await api('/api/change_password', { method: 'POST', body: JSON.stringify(payload) });
+      showResult(data.message, !data.success);
+    }
+
+    // Helper Styles Injection
+    const style = document.createElement('style');
+    style.innerHTML = `
+      .input-style {
+        width: 100%;
+        background-color: #334155;
+        border: 1px solid #475569;
+        border-radius: 0.375rem;
+        padding: 0.5rem 0.75rem;
+        color: white;
+        outline: none;
+      }
+      .input-style:focus { border-color: #6366f1; }
+      .btn-submit {
+        background-color: #4f46e5;
+        color: white;
+        padding: 0.5rem 1rem;
+        border-radius: 0.375rem;
+        font-weight: 600;
+        cursor: pointer;
+        transition: background-color 0.2s;
+      }
+      .btn-submit:hover { background-color: #4338ca; }
+    `;
+    document.head.appendChild(style);
+  </script>
+</body>
+</html>
